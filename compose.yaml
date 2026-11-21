@@ -1,30 +1,79 @@
 services:
-  mailserver:
-    image: ghcr.io/docker-mailserver/docker-mailserver:latest
-    container_name: mailserver
-    # Provide the FQDN of your mail server here (Your DNS MX record should point to this value)
-    hostname: mail.example.com
-    env_file: mailserver.env
-    # More information about the mail-server ports:
-    # https://docker-mailserver.github.io/docker-mailserver/latest/config/security/understanding-the-ports/
-    ports:
-      - "25:25"    # SMTP  (explicit TLS => STARTTLS, Authentication is DISABLED => use port 465/587 instead)
-      - "143:143"  # IMAP4 (explicit TLS => STARTTLS)
-      - "465:465"  # ESMTP (implicit TLS)
-      - "587:587"  # ESMTP (explicit TLS => STARTTLS)
-      - "993:993"  # IMAP4 (implicit TLS)
-    volumes:
-      - ./docker-data/dms/mail-data/:/var/mail/
-      - ./docker-data/dms/mail-state/:/var/mail-state/
-      - ./docker-data/dms/mail-logs/:/var/log/mail/
-      - ./docker-data/dms/config/:/tmp/docker-mailserver/
-      - /etc/localtime:/etc/localtime:ro
-    restart: always
-    stop_grace_period: 1m
-    # Uncomment if using `ENABLE_FAIL2BAN=1`:
-    # cap_add:
-    #   - NET_ADMIN
-    # NOTE: The container image configures a `HEALTHCHECK` internally.
-    # Docker Compose should default to using `dms-healthcheck`.
-    # healthcheck:
-    #   test: "ss --listening --ipv4 --tcp | grep --silent ':smtp' || exit 1"
+  # DMS configured as a relayhost
+  origin:
+    image: mailserver/docker-mailserver
+    container_name: dms-origin
+    hostname: mail.origin.test
+    environment:
+      # Allows for mail clients in the container to be trusted (eg: swaks)
+      PERMIT_DOCKER: container
+      # Just providing a relayhost for all mail to be relayed through, without any credentials:
+      DEFAULT_RELAY_HOST: "[mail.relay.test]:25"
+    # Lazy DNS routing for the relayhost config to resolve to the relay container:
+    links:
+      - "relay:mail.relay.test"
+    configs:
+      - source: dms-accounts-origin
+        target: /tmp/docker-mailserver/postfix-accounts.cf
+    # Alternative direct configuration via our override support for a relayhost with optional credentials
+    #  - source: relayhost-config
+    #    target: /tmp/docker-mailserver/postfix-main.cf
+
+  # The relayhost to receive mail from DMS and deliver to the actual intended recipient:
+  relay:
+    image: mailserver/docker-mailserver
+    container_name: dms-relay
+    hostname: mail.relay.test
+    environment:
+      # For this example, since port 25 is public and would not usually trust relaying mail received,
+      # This setting will trust our connected containers (view via command `postconf mynetworks`)
+      PERMIT_DOCKER: connected-networks
+    # Lazy DNS routing for the recipient address to resolve to final MTA destination:
+    links:
+      - "destination:destination.test"
+    configs:
+      - source: dms-accounts-relay
+        target: /tmp/docker-mailserver/postfix-accounts.cf
+
+  # This is the MTA that owns the original recipient mailbox (jane.doe@destination.test)
+  destination:
+    image: mailserver/docker-mailserver
+    container_name: dms-destination
+    hostname: mail.destination.test
+    # Links can't be used here as the feature complains about a cylic chain
+    # Thus without proper DNS, the mail will be rejected when it arrives as it can't recognize the sender domain as valid
+    configs:
+      - source: dms-accounts-destination
+        target: /tmp/docker-mailserver/postfix-accounts.cf
+
+# Using the Docker Compose `configs.content` feature instead of volume mounting separate files.
+# NOTE: This feature requires Docker Compose v2.23.1 (Nov 2023) or newer:
+# https://github.com/compose-spec/compose-spec/pull/446
+configs:
+  # This is roughly what the DMS relay.sh helper script should support:
+  relayhost-config:
+    content: |
+      # Relay all outbound mail through this host:
+      relayhost = [mail.relay.test]:587
+      # Optional credentials support (using a static value instead of lookup table file):
+      smtp_sasl_password_maps = static:origin-user@relay.test:secret
+      smtp_sasl_auth_enable = yes
+      smtp_sasl_security_options = noanonymous
+      # If TLS was setup, you'd also probably want to ensure a secure connection:
+      #smtp_tls_security_level = encrypt
+
+  # DMS requires an account to complete setup, but otherwise not required for origin / destination containers (_technically, jane.doe is for a valid delivery_)
+  # NOTE: All accounts are configured with the same `secret` password.
+  dms-accounts-origin:
+    # NOTE: `$` needed to be repeated to escape it,
+    # which opts out of the `compose.yaml` variable interpolation feature.
+    content: |
+      john.doe@origin.test|{SHA512-CRYPT}$$6$$sbgFRCmQ.KWS5ryb$$EsWrlYosiadgdUOxCBHY0DQ3qFbeudDhNMqHs6jZt.8gmxUwiLVy738knqkHD4zj4amkb296HFqQ3yDq4UXt8.
+
+  dms-accounts-relay:
+    content: |
+      origin-user@relay.test|{SHA512-CRYPT}$$6$$sbgFRCmQ.KWS5ryb$$EsWrlYosiadgdUOxCBHY0DQ3qFbeudDhNMqHs6jZt.8gmxUwiLVy738knqkHD4zj4amkb296HFqQ3yDq4UXt8.
+
+  dms-accounts-destination:
+    content: |
+      jane.doe@destination.test|{SHA512-CRYPT}$$6$$sbgFRCmQ.KWS5ryb$$EsWrlYosiadgdUOxCBHY0DQ3qFbeudDhNMqHs6jZt.8gmxUwiLVy738knqkHD4zj4amkb296HFqQ3yDq4UXt8.
