@@ -10,10 +10,13 @@ services:
         aliases:
           - mail.firm.test
     ports:
-      - "25:25"     # SMTP
+      - "25:25"
+      - "143:143"
+      - "465:465"
       - "587:587"
-      - "143:143"   # IMAP
+      - "993:993"
     environment:
+      SSL_TYPE: self-signed
       PERMIT_DOCKER: connected-networks
       ENABLE_IMAP: 1
       POSTFIX_INET_PROTOCOLS: ipv4
@@ -41,8 +44,11 @@ services:
       - "25"
     ports:
       - "10143:143"
+      - "10465:465"
       - "10587:587"
+      - "10993:993"
     environment:
+      SSL_TYPE: self-signed
       DEFAULT_RELAY_HOST: "[mail.firm.test]:25"
       PERMIT_DOCKER: connected-networks
       ENABLE_IMAP: 1
