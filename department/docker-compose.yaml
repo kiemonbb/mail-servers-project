@@ -20,7 +20,7 @@ services:
     extra_hosts:
       - "mail.firm.test:192.168.56.10"
     volumes:
-      - ./department/config:/tmp/docker-mailserver
-      - ./department/mail:/var/mail
-      - ./department/state:/var/mail-state
-      - ./department/logs:/var/log/mail
+      - ./config:/tmp/docker-mailserver
+      - ./mail:/var/mail
+      - ./state:/var/mail-state
+      - ./logs:/var/log/mail
