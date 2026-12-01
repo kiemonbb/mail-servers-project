@@ -1,0 +1,33 @@
+services:
+  firm:
+    image: mailserver/docker-mailserver:17.0.0
+    container_name: firm
+    hostname: mail.firm.test
+    restart: unless-stopped
+    stop_grace_period: 1m
+    ports:
+      - "25:25"
+      - "143:143"
+      - "465:465"
+      - "587:587"
+      - "993:993"
+    environment:
+      SSL_TYPE: self-signed
+      ENABLE_IMAP: 1
+      POSTFIX_INET_PROTOCOLS: ipv4
+      POSTMASTER_ADDRESS: postmaster@firm.test
+    extra_hosts:
+      - "mail.department.test:192.168.56.11"
+    volumes:
+      - ./config:/tmp/docker-mailserver
+      - ./mail:/var/mail
+      - ./state:/var/mail-state
+      - ./logs:/var/log/mail
+    configs:
+      - source: firm-transport
+        target: /etc/postfix/transport
+
+configs:
+  firm-transport:
+    content: |
+      department.test smtp:[mail.department.test]:25

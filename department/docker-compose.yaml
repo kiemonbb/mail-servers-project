@@ -1,0 +1,26 @@
+services:
+  department:
+    image: mailserver/docker-mailserver:17.0.0
+    container_name: department
+    hostname: mail.department.test
+    restart: unless-stopped
+    stop_grace_period: 1m
+    ports:
+      - "25:25"
+      - "143:143"
+      - "465:465"
+      - "587:587"
+      - "993:993"
+    environment:
+      SSL_TYPE: self-signed
+      DEFAULT_RELAY_HOST: "[mail.firm.test]:25"
+      ENABLE_IMAP: 1
+      POSTFIX_INET_PROTOCOLS: ipv4
+      POSTMASTER_ADDRESS: postmaster@department.test
+    extra_hosts:
+      - "mail.firm.test:192.168.56.10"
+    volumes:
+      - ./department/config:/tmp/docker-mailserver
+      - ./department/mail:/var/mail
+      - ./department/state:/var/mail-state
+      - ./department/logs:/var/log/mail
