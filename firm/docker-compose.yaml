@@ -26,8 +26,16 @@ services:
     configs:
       - source: firm-transport
         target: /etc/postfix/transport
+      - source: firm-postfix-main
+        target: /tmp/docker-mailserver/postfix-main.cf
 
 configs:
   firm-transport:
     content: |
       department.test smtp:[mail.department.test]:25
+  firm-postfix-main:
+    content: |
+      relay_domains = department.test
+      mynetworks = 127.0.0.0/8 192.168.56.11/32
+      transport_maps = texthash:/etc/postfix/transport
+      dms_smtpd_sender_restrictions = permit_sasl_authenticated, permit_mynetworks

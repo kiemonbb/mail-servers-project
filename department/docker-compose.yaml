@@ -24,3 +24,11 @@ services:
       - ./mail:/var/mail
       - ./state:/var/mail-state
       - ./logs:/var/log/mail
+    configs:
+      - source: firm-postfix-main
+        target: /tmp/docker-mailserver/postfix-main.cf
+
+configs:
+  firm-postfix-main:
+    content: |
+      dms_smtpd_sender_restrictions = permit_sasl_authenticated, permit_mynetworks
