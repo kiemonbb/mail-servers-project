@@ -31,4 +31,4 @@ services:
 configs:
   firm-postfix-main:
     content: |
-      dms_smtpd_sender_restrictions = permit_sasl_authenticated, permit_mynetworks
+      smtpd_sender_restrictions = permit_sasl_authenticated, permit_mynetworks
